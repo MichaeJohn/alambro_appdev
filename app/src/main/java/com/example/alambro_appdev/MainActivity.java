@@ -1,21 +1,49 @@
 package com.example.alambro_appdev;
 
 import android.os.Bundle;
-import android.util.Log;
-import androidx.annotation.NonNull;
+
 import androidx.appcompat.app.AppCompatActivity;
+import android.content.Intent;
+import android.os.Bundle;
+import android.widget.Toast;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import com.example.alambro_appdev.databinding.ActivityMainBinding;
-import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.Locale;
 
 public class MainActivity extends AppCompatActivity {
+    private final String[] stations = {"PC-07", "PC-08", "PC-09"};
+    private int currentStationIndex = 0;
 
-    private static final String TAG = "LabCheckLifecycle";
-    private static final String KEY_LOG = "key_lifecycle_log";
+    public static final String EXTRA_STATION_CODE = "extra_station_code";
+    public static final String EXTRA_STATUS = "extra_status";
+    public static final String EXTRA_ISSUE_NOTE = "extra_issue_note";
 
     private ActivityMainBinding binding;
-    private final StringBuilder traceBuilder = new StringBuilder();
+
+    private String currentCode = "PC-07";
+    private String currentStatus = "Needs Check";
+    private String currentNote = "Emulator slow to boot";
+
+    private final ActivityResultLauncher<Intent> detailLauncher =
+            registerForActivityResult(
+                    new ActivityResultContracts.StartActivityForResult(),
+                    result -> {
+                        if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                            currentStatus =
+                                    result.getData().getStringExtra(EXTRA_STATUS);
+                            currentNote =
+                                    result.getData().getStringExtra(EXTRA_ISSUE_NOTE);
+
+                            binding.tvStationStatus.setText(currentStatus);
+                            binding.tvStationSpec.setText("Note: " + currentNote);
+
+                            Toast.makeText(
+                                    this,
+                                    "Updated " + currentCode + " → " + currentStatus,
+                                    Toast.LENGTH_SHORT
+                            ).show();
+                        }
+                    });
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -24,69 +52,50 @@ public class MainActivity extends AppCompatActivity {
         binding = ActivityMainBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
 
-        if (savedInstanceState != null) {
-            traceBuilder.append(savedInstanceState.getString(KEY_LOG, ""));
-        }
+        binding.btnInspectStation.setOnClickListener(v -> {
+            Intent intent = new Intent(this, StationDetailActivity.class);
 
-        recordEvent("onCreate");
+            intent.putExtra(EXTRA_STATION_CODE, currentCode);
+            intent.putExtra(EXTRA_STATUS, currentStatus);
+            intent.putExtra(EXTRA_ISSUE_NOTE, currentNote);
 
-        binding.btnClearLog.setOnClickListener(v -> {
-            traceBuilder.setLength(0);
-            binding.tvLifecycleLog.setText("");
+            detailLauncher.launch(intent);
         });
 
-        binding.btnSimulateTick.setOnClickListener(v ->
-                recordEvent("Manual check-in probe (pkg=" + getPackageName() + ")"));
-    }
+        binding.btnSwitchStation.setOnClickListener(v -> {
+            currentStationIndex++;
 
-    @Override
-    protected void onStart() {
-        super.onStart();
-        recordEvent("onStart");
-    }
+            if (currentStationIndex >= stations.length) {
+                currentStationIndex = 0;
+            }
 
-    @Override
-    protected void onResume() {
-        super.onResume();
-        recordEvent("onResume");
-    }
+            currentCode = stations[currentStationIndex];
 
-    @Override
-    protected void onPause() {
-        super.onPause();
-        recordEvent("onPause");
-    }
+            binding.tvStationCode.setText(currentCode);
+        });
 
-    @Override
-    protected void onStop() {
-        super.onStop();
-        recordEvent("onStop");
-    }
+        binding.btnShareReport.setOnClickListener(v -> {
+            Intent shareIntent = new Intent(Intent.ACTION_SEND);
+            shareIntent.setType("text/plain");
 
-    @Override
-    protected void onDestroy() {
-        super.onDestroy();
-        recordEvent("onDestroy");
-    }
+            shareIntent.putExtra(
+                    Intent.EXTRA_SUBJECT,
+                    "LabCheck Report: " + currentCode
+            );
 
-    @Override
-    protected void onSaveInstanceState(@NonNull Bundle outState) {
-        outState.putString(KEY_LOG, traceBuilder.toString());
-        super.onSaveInstanceState(outState);
-    }
+            shareIntent.putExtra(
+                    Intent.EXTRA_TEXT,
+                    "Station: " + currentCode
+                            + "\nStatus: " + currentStatus
+                            + "\nNote: " + currentNote
+            );
 
-    private void recordEvent(String eventName) {
-        String ts = new SimpleDateFormat("HH:mm:ss", Locale.getDefault())
-                .format(new Date());
-
-        String line = "[" + ts + "] " + eventName + "\n";
-
-        traceBuilder.append(line);
-
-        Log.d(TAG, line.trim());
-
-        if (binding != null) {
-            binding.tvLifecycleLog.setText(traceBuilder.toString());
-        }
+            startActivity(
+                    Intent.createChooser(
+                            shareIntent,
+                            "Share Station Status"
+                    )
+            );
+        });
     }
 }
